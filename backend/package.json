@@ -1,0 +1,21 @@
+{
+  "name": "syntra-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SYNTRA - Autonomous Software Command Center: Express backend with a multi-agent LLM orchestrator, SSE streaming and CEO approval gates.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test/live-provider.mjs",
+    "test:mock": "bash test/e2e-mock.sh"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

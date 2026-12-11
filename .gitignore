@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+.DS_Store
+
+# Sensitive files and local data
+**/.env
+**/.env.*
+!**/.env.example
+**/data/
+
