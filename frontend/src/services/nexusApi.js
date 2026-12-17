@@ -26,6 +26,7 @@
 import { mockApi } from './mockEngine.js'
 import { normalizeRun } from './runSchema.js'
 
+export const publicDemo = import.meta.env.VITE_NEXUS_PUBLIC_DEMO === '1'
 const RAW_MODE = String(import.meta.env.VITE_NEXUS_API || 'mock').toLowerCase()
 export const apiMode = RAW_MODE === 'live' ? 'live' : 'mock'
 // An explicitly empty VITE_NEXUS_BASE_URL means "same origin": the backend serves

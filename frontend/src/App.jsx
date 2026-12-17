@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import Icon from './components/Icon.jsx'
@@ -13,7 +13,7 @@ import Reports from './pages/Reports.jsx'
 import Delivery from './pages/Delivery.jsx'
 import Profile from './pages/Profile.jsx'
 import { ProfileProvider, useProfile } from './state/ProfileContext.jsx'
-import { apiBaseUrl } from './services/nexusApi.js'
+import { apiBaseUrl, publicDemo } from './services/nexusApi.js'
 
 const AGENT_STRIP = [
   { name: 'Atlas', role: 'PM', color: '#38bdf8' },
@@ -272,9 +272,45 @@ function SignedOut() {
   )
 }
 
+function GuestGate() {
+  const { signIn } = useProfile()
+  const [status, setStatus] = useState('loading')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch(`${apiBaseUrl}/api/health`, { signal: ctl.signal, cache: 'no-store' })
+      .then((res) => res.ok ? res.json() : null)
+      .then((body) => setStatus(body?.demo === true && body?.mode === 'mock' ? 'ready' : 'unavailable'))
+      .catch(() => { if (!ctl.signal.aborted) setStatus('unavailable') })
+    return () => ctl.abort()
+  }, [attempt])
+
+  return (
+    <main className="flex min-h-screen items-center justify-center px-5 py-12">
+      <section className="w-full max-w-lg rounded-3xl border border-white/10 bg-ink-900 p-7 sm:p-10">
+        <p className="font-mono text-sm font-semibold uppercase tracking-widest text-accent">Syntra · Command Center</p>
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-50">Try the workflow</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-300">Start a sample project, follow the live progress, and approve three decisions. The AI outputs are simulated for this demo.</p>
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">No account needed. Use a sample idea, not private information. Your run is temporary.</p>
+        {status === 'ready' ? (
+          <button type="button" className="btn btn-primary mt-6 w-full px-4 py-2.5 text-sm" onClick={signIn}>Enter guest demo</button>
+        ) : status === 'loading' ? (
+          <p role="status" className="mt-6 text-sm text-slate-300">Checking that the demo is ready…</p>
+        ) : (
+          <>
+            <p role="status" className="mt-6 text-sm text-slate-300">The demo is not ready yet.</p>
+            <button type="button" className="btn btn-ghost mt-3 px-4 py-2.5" onClick={() => { setStatus('loading'); setAttempt(attempt + 1) }}>Try again</button>
+          </>
+        )}
+      </section>
+    </main>
+  )
+}
+
 function Shell() {
   const { signedIn, hasProfile } = useProfile()
-  if (!hasProfile) return <SignIn />
+  if (publicDemo && !signedIn) return <GuestGate />
+  if (!publicDemo && !hasProfile) return <SignIn />
   if (!signedIn) return <SignedOut />
   return (
     <Routes>
@@ -288,7 +324,7 @@ function Shell() {
         <Route path="approvals" element={<Approvals />} />
         <Route path="reports" element={<Reports />} />
         <Route path="delivery" element={<Delivery />} />
-        <Route path="profile" element={<Profile />} />
+        <Route path="profile" element={publicDemo ? <Navigate to="/" replace /> : <Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

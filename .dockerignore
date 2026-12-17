@@ -1,7 +1,8 @@
 **/node_modules
 **/dist
 .git
+**/data
+**/.env
+**/.env.*
+**/*.log
 verify
-backend/data
-backend/.env
-*.log

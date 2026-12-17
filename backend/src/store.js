@@ -7,12 +7,14 @@ import path from 'node:path';
 export class Store {
   constructor(config) {
     this.dir = config.dataDir;
+    this.memoryOnly = config.publicDemo;
     this.file = path.join(this.dir, 'runs.json');
     this.records = new Map();
     this.timer = null;
   }
 
   load() {
+    if (this.memoryOnly) return 0;
     try {
       const raw = fs.readFileSync(this.file, 'utf8');
       const list = JSON.parse(raw);
@@ -49,7 +51,7 @@ export class Store {
   }
 
   schedule() {
-    if (this.timer) return;
+    if (this.memoryOnly || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.flush();
@@ -58,6 +60,7 @@ export class Store {
   }
 
   flush() {
+    if (this.memoryOnly) return;
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       const list = this.all().map((r) => ({

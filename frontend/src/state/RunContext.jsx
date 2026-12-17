@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import nexusApi from '../services/nexusApi.js'
+import nexusApi, { publicDemo } from '../services/nexusApi.js'
 
 /**
  * The only bridge between the UI and the engine. Components read the run from here
@@ -11,6 +11,7 @@ const PROJECT_KEY = 'syntra.ui.projectId'
 export function RunProvider({ children }) {
   const [run, setRun] = useState(null)
   const [projectId, setProjectId] = useState(() => {
+    if (publicDemo) return null
     try {
       return localStorage.getItem(PROJECT_KEY)
     } catch (err) {
@@ -61,7 +62,7 @@ export function RunProvider({ children }) {
     if (!newest || !newest.id) return
     setAutoReopened(true)
     try {
-      localStorage.setItem(PROJECT_KEY, newest.id)
+      if (!publicDemo) localStorage.setItem(PROJECT_KEY, newest.id)
     } catch (err) {
       /* ignore */
     }
@@ -81,7 +82,7 @@ export function RunProvider({ children }) {
         if (!alive) return
         if (!payload || !payload.run) {
           try {
-            localStorage.removeItem(PROJECT_KEY)
+            if (!publicDemo) localStorage.removeItem(PROJECT_KEY)
           } catch (err) {
             /* ignore */
           }
@@ -118,7 +119,7 @@ export function RunProvider({ children }) {
     setError(null)
     const payload = await nexusApi.createProject(idea)
     try {
-      localStorage.setItem(PROJECT_KEY, payload.projectId)
+      if (!publicDemo) localStorage.setItem(PROJECT_KEY, payload.projectId)
     } catch (err) {
       /* ignore */
     }
@@ -141,7 +142,7 @@ export function RunProvider({ children }) {
     if (!projectId) return
     const payload = await nexusApi.resetProject(projectId)
     try {
-      if (payload.projectId) localStorage.setItem(PROJECT_KEY, payload.projectId)
+      if (payload.projectId) if (!publicDemo) localStorage.setItem(PROJECT_KEY, payload.projectId)
     } catch (err) {
       /* ignore */
     }
@@ -152,7 +153,7 @@ export function RunProvider({ children }) {
 
   const newProject = useCallback(() => {
     try {
-      localStorage.removeItem(PROJECT_KEY)
+      if (!publicDemo) localStorage.removeItem(PROJECT_KEY)
     } catch (err) {
       /* ignore */
     }
@@ -166,7 +167,7 @@ export function RunProvider({ children }) {
   const openRun = useCallback((id) => {
     if (!id) return
     try {
-      localStorage.setItem(PROJECT_KEY, id)
+      if (!publicDemo) localStorage.setItem(PROJECT_KEY, id)
     } catch (err) {
       /* ignore */
     }

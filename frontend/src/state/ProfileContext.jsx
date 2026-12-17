@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { publicDemo } from '../services/nexusApi.js'
 
 /**
  * Local profile and theme. There is no auth in this build, so "signing out"
@@ -39,10 +40,11 @@ const write = (key, value) => {
 const ProfileContext = createContext(null)
 
 export function ProfileProvider({ children }) {
-  const [profile, setProfileState] = useState(() => ({ ...DEFAULT_PROFILE, ...read(PROFILE_KEY, {}) }))
+  const [profile, setProfileState] = useState(() => publicDemo ? { ...DEFAULT_PROFILE, name: 'Guest' } : ({ ...DEFAULT_PROFILE, ...read(PROFILE_KEY, {}) }))
   // No profile on disk yet means this is the very first launch, which is when the
   // sign-in screen appears. After one sign-in it never asks again.
   const [hasProfile, setHasProfile] = useState(() => {
+    if (publicDemo) return true
     try {
       return localStorage.getItem(PROFILE_KEY) !== null
     } catch (err) {
@@ -50,7 +52,7 @@ export function ProfileProvider({ children }) {
     }
   })
   const [theme, setThemeState] = useState(() => read(THEME_KEY, 'midnight'))
-  const [signedIn, setSignedIn] = useState(() => read(SESSION_KEY, true) !== false)
+  const [signedIn, setSignedIn] = useState(() => !publicDemo && read(SESSION_KEY, true) !== false)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -82,12 +84,13 @@ export function ProfileProvider({ children }) {
   )
 
   const signOut = useCallback(() => {
+    if (publicDemo) return window.location.reload()
     write(SESSION_KEY, false)
     setSignedIn(false)
   }, [])
 
   const signIn = useCallback(() => {
-    write(SESSION_KEY, true)
+    if (!publicDemo) write(SESSION_KEY, true)
     setSignedIn(true)
   }, [])
 

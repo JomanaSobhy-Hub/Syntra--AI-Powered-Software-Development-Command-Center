@@ -52,11 +52,15 @@ function providerName(baseUrl) {
 }
 
 const baseUrl = (process.env.NEXUS_BASE_URL || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-const apiKey = (process.env.NEXUS_API_KEY || '').trim();
+// The public container always passes the flag. A stray key cannot enable live calls.
+const publicDemo = process.argv.includes('--public-demo') || process.env.NEXUS_PUBLIC_DEMO === '1';
+const apiKey = publicDemo ? '' : (process.env.NEXUS_API_KEY || '').trim();
 const dataDir = process.env.NEXUS_DATA_DIR || path.join(rootDir, 'data');
 
 export const config = {
   rootDir,
+  publicDemo,
+  publicDemoHttps: process.env.NEXUS_DEMO_HTTPS === '1',
   port: num(process.env.PORT || process.env.NEXUS_PORT, 4000),
   apiKey,
   baseUrl,

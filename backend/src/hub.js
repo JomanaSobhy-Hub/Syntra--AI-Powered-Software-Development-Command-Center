@@ -19,11 +19,17 @@ export class Hub {
     if (!set.size) this.byRun.delete(runId);
   }
 
+  end(runId) {
+    for (const res of this.byRun.get(runId) || []) res.end();
+    this.byRun.delete(runId);
+  }
+
   clients(runId) {
     return this.byRun.get(runId)?.size || 0;
   }
 
   send(res, type, run) {
+    if (res.writableLength > 256 * 1024) { res.destroy(); return; }
     res.write(`data: ${JSON.stringify({ type, run })}\n\n`);
   }
 
@@ -43,7 +49,8 @@ export class Hub {
     for (const set of this.byRun.values()) {
       for (const res of [...set]) {
         try {
-          res.write(': ping\n\n');
+          if (res.writableLength > 256 * 1024) res.destroy();
+          else res.write(': ping\n\n');
         } catch {
           set.delete(res);
         }

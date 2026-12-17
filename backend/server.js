@@ -11,6 +11,7 @@ import { Hub } from './src/hub.js';
 import { LlmClient } from './src/provider.js';
 import { Orchestrator } from './src/orchestrator.js';
 import { buildPack } from './src/exportPack.js';
+import { createPublicDemo } from './src/publicDemo.js';
 
 const store = new Store(config);
 const hub = new Hub();
@@ -18,11 +19,13 @@ const llm = new LlmClient(config);
 const orchestrator = new Orchestrator({ store, hub, llm, config });
 
 const recovered = orchestrator.recover();
+const demo = config.publicDemo ? createPublicDemo(store, hub, { secure: config.publicDemoHttps }) : null;
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
-app.use(
+if (demo) app.use('/api', demo.protect);
+else app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true); // curl, same-origin, server-to-server
@@ -38,11 +41,11 @@ app.use(
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
+    demo: !!demo,
     mode: config.mode,
     provider: config.mode === 'live' ? config.provider : 'offline',
     model: config.mode === 'live' ? config.model : 'offline-planner',
-    runs: store.all().length,
-    streamClients: store.all().reduce((sum, rec) => sum + hub.clients(rec.run.id), 0)
+    ...(!demo && { runs: store.all().length, streamClients: store.all().reduce((sum, rec) => sum + hub.clients(rec.run.id), 0) })
   });
 });
 
@@ -51,7 +54,9 @@ app.post('/api/projects', (req, res) => {
   if (idea.length < 8) {
     return res.status(400).json({ error: 'body must be {"idea": "..."} with at least 8 characters' });
   }
+  if (demo && !demo.allowStart(req, res)) return;
   const run = orchestrator.start(idea.slice(0, 2000));
+  if (demo) demo.claim(req, run.id);
   return res.json({ projectId: run.id, run });
 });
 
@@ -80,11 +85,13 @@ function writeAccounts(list) {
 }
 
 app.get('/api/accounts', (req, res) => {
+  if (demo) return res.json({ accounts: [], demo: true });
   const accounts = readAccounts().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   res.json({ accounts });
 });
 
 app.post('/api/accounts', (req, res) => {
+  if (demo) return res.status(403).json({ error: 'Guest demo does not create accounts.' });
   const name = String(req.body?.name || '').trim().slice(0, 60);
   const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 120);
   if (!name || !email) {
@@ -110,6 +117,7 @@ app.post('/api/accounts', (req, res) => {
 app.get('/api/projects', (req, res) => {
   const projects = store
     .all()
+    .filter((rec) => !demo || demo.owns(req, rec.run.id))
     .map((rec) => ({
       id: rec.run.id,
       projectName: rec.run.projectName,
@@ -123,6 +131,12 @@ app.get('/api/projects', (req, res) => {
   res.json({ projects });
 });
 
+// Apply guest isolation to every project route, including streams and downloads.
+app.use('/api/projects/:id', (req, res, next) => {
+  if (demo && !demo.owns(req, req.params.id)) return res.status(404).json({ error: 'project not found' });
+  return next();
+});
+
 app.get('/api/projects/:id', (req, res) => {
   const rec = store.get(req.params.id);
   if (!rec) return res.status(404).json({ error: 'project not found' });
@@ -133,12 +147,13 @@ app.get('/api/projects/:id/stream', (req, res) => {
   const rec = store.get(req.params.id);
   if (!rec) return res.status(404).json({ error: 'project not found' });
 
+  if (demo && hub.clients(rec.run.id) >= 3) return res.status(429).json({ error: 'Too many open streams for this demo run.' });
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
+    'Cache-Control': demo ? 'no-store, no-transform' : 'no-cache, no-transform',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
-    'Access-Control-Allow-Origin': req.headers.origin || '*'
+    ...(!demo && { 'Access-Control-Allow-Origin': req.headers.origin || '*' })
   });
   res.write('retry: 3000\n\n');
   hub.add(rec.run.id, res);
@@ -146,7 +161,7 @@ app.get('/api/projects/:id/stream', (req, res) => {
   if (rec.run.status === 'delivered' || rec.run.status === 'failed') {
     hub.send(res, 'done', rec.run);
   }
-  req.on('close', () => hub.remove(rec.run.id, res));
+  res.on('close', () => hub.remove(rec.run.id, res));
   return undefined;
 });
 
@@ -182,6 +197,8 @@ app.post('/api/projects/:id/approvals/:approvalId', (req, res) => {
 });
 
 app.post('/api/projects/:id/reset', (req, res) => {
+  if (demo && !store.get(req.params.id)) return res.status(404).json({ error: 'project not found' });
+  if (demo && !demo.allowStart(req, res, { reset: true })) return;
   const result = orchestrator.reset(req.params.id);
   if (!result.ok) return res.status(result.code || 400).json({ error: result.error });
   return res.json({ run: result.run });
@@ -232,7 +249,7 @@ const server = app.listen(config.port, () => {
   console.log(`  listening   http://localhost:${config.port}`);
   console.log(`  mode        ${config.mode}${config.mode === 'mock' ? ' (no NEXUS_API_KEY: content generated locally)' : ` (${config.provider} / ${config.model})`}`);
   if (config.mode === 'live') console.log(`  endpoint    ${config.baseUrl}/chat/completions`);
-  console.log(`  storage     ${config.dataDir}/runs.json`);
+  console.log(`  storage     ${demo ? 'temporary guest run memory' : `${config.dataDir}/runs.json`}`);
   console.log(`  frontend    ${hasDist ? 'serving frontend/dist on the same port' : 'not built (API only)'}`);
   console.log(`  recovered   ${recovered.loaded} run(s) from disk${recovered.interrupted ? `, ${recovered.interrupted} marked failed after restart` : ''}`);
   console.log('');

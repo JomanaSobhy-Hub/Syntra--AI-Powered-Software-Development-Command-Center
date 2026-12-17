@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useRun } from '../state/RunContext.jsx'
+import { publicDemo } from '../services/nexusApi.js'
 import { AGENT_ROSTER } from '../services/runSchema.js'
 import { agentTheme, RUN_STATUS, duration } from '../components/theme.js'
 import AgentAvatar from '../components/AgentAvatar.jsx'
@@ -76,6 +77,7 @@ export default function CommandCenter() {
               </Badge>
             ) : null}
           </div>
+          {publicDemo && <p className="mt-3 text-sm font-medium text-amber-200">Public demo · Simulated AI outputs. Use a sample idea, not private information.</p>}
           <h1 className="mt-3 text-[26px] font-semibold leading-[1.15] tracking-tight text-slate-50 md:text-[32px]">
             Hand a project idea to a team of agents.
           </h1>
